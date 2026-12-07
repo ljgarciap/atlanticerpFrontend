@@ -123,20 +123,20 @@ test.describe('Flujo transversal: administración de la plataforma', () => {
     expect((await api('superadmin', 'PUT', '/admin/purchase-approval-rules/99999999', regla)).status).toBe(404)
   })
 
-  test('3b. reglas de aprobación sin huecos: avisa de solapes y señala los montos que ninguna regla cubre', async () => {
+  test('3b. reglas de aprobación sin huecos: impide solapes y señala los montos que ninguna regla cubre', async () => {
     const base = { sort_order: 900, is_active: true, shipping_type: 'terrestre', requires_approval: false }
     const a = await api('superadmin', 'POST', '/admin/purchase-approval-rules', { ...base, name: `[FLUJO] Solape A ${STAMP}`, min_amount: 0, max_amount: 10 })
     const b = await api('superadmin', 'POST', '/admin/purchase-approval-rules', { ...base, name: `[FLUJO] Solape B ${STAMP}`, min_amount: 5, max_amount: 20 })
-    ctx.reglasSolape = [a.body.id, b.body.id]
+    ctx.reglasSolape = [a.body.id]
     expect(a.status).toBe(201)
-    expect(b.status, 'un solape avisa pero no bloquea').toBe(201)
-    expect((b.body.warnings as { rule_id: number }[]).map(w => w.rule_id)).toContain(a.body.id)
+    expect(b.status, 'Fase 31b: un solape del mismo alcance se impide').toBe(422)
+    expect(b.body.regla_en_conflicto).toMatchObject({ id: a.body.id })
 
     const cobertura = await api('superadmin', 'GET', '/admin/purchase-approval-rules/coverage')
     expect(cobertura.status).toBe(200)
     expect(cobertura.body).toMatchObject({ no_rule_requires_approval: false })
     const terrestre = (cobertura.body.combos as { shipping_type: string; gaps: { from: number; to: number | null }[] }[]).find(c => c.shipping_type === 'terrestre')!
-    expect(terrestre.gaps, 'lo que queda por encima de 20 no lo cubre ninguna regla terrestre de esta prueba').toContainEqual({ from: 20.01, to: null })
+    expect(terrestre.gaps, 'lo que queda por encima de 10 no lo cubre ninguna regla terrestre de esta prueba').toContainEqual({ from: 10.01, to: null })
     expect((await api('lidercompras', 'GET', '/admin/purchase-approval-rules/coverage')).status).toBe(403)
 
     for (const id of ctx.reglasSolape) expect((await api('superadmin', 'DELETE', `/admin/purchase-approval-rules/${id}`)).status).toBe(200)
@@ -185,12 +185,12 @@ test.describe('Flujo transversal: administración de la plataforma', () => {
     expect(sensible.status, 'la caducidad del reinicio exige la contraseña del operador').toBeGreaterThanOrEqual(400)
   })
 
-  test('6. perfil de empresa y consumo de IA: solo el aprobador primario edita el perfil, solo el superadmin ve la IA', async () => {
+  test('6. perfil de empresa y consumo de IA: el perfil lo editan el aprobador primario y Gerencia, solo el superadmin ve la IA', async () => {
     const perfil = await api('gerencia3', 'GET', '/admin-contab/company-profile')
     expect(perfil.status).toBe(200)
     ctx.perfilOriginal = perfil.body.descripcion_corta ?? ''
     expect((await api('vendedor', 'GET', '/admin-contab/company-profile')).status).toBe(403)
-    expect((await api('gerencia', 'GET', '/admin-contab/company-profile')).status, 'otra cuenta de Gerencia no es el aprobador primario').toBe(403)
+    expect((await api('gerencia', 'GET', '/admin-contab/company-profile')).status, 'Fase 31b: Gerencia también ve el perfil').toBe(200)
     expect((await api('gerencia3', 'PUT', '/admin-contab/company-profile', { sitio_web: 'no es una url' })).status).toBe(422)
     expect((await api('gerencia3', 'PUT', '/admin-contab/company-profile', { pais: 'XX' })).status, 'el país sale del catálogo').toBe(422)
     expect((await api('gerencia3', 'PUT', '/admin-contab/company-profile', { zona_horaria: 'No/Existe' })).status).toBe(422)

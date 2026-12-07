@@ -59,7 +59,8 @@ test.describe('Flujo de Servicios: técnicos, herramientas e insumos', () => {
 
   test('2. herramientas: solicitud de compra, recepción que crea las unidades, asignación e incidentes', async ({ request }) => {
     const nombre = `[FLUJO] Escalera ${STAMP}`
-    for (const rol of ['vendedor', 'tecnico', 'tecnicogarantias', 'gerencia'] as const) {
+    // Fase 30: Gerencia también administra activos (`servicios.assets.manage`).
+    for (const rol of ['vendedor', 'tecnico', 'tecnicogarantias'] as const) {
       expect((await api(request, rol, 'POST', '/tools/purchase-requests', { nombre, cantidad: 2 })).status, `${rol} no solicita herramientas`).toBe(403)
     }
     expect((await api(request, 'liderservicios', 'POST', '/tools/purchase-requests', { cantidad: 2 })).status, 'hace falta nombre o herramienta').toBe(422)
@@ -70,13 +71,14 @@ test.describe('Flujo de Servicios: técnicos, herramientas e insumos', () => {
     expect(pendientes.map(p => p.id), 'las solicitudes las ve todo el módulo').toContain(solicitud.body.id)
 
     expect((await api(request, 'tecnico', 'POST', `/tools/purchase-requests/${solicitud.body.id}/recibir`)).status).toBe(403)
-    const recibida = await api(request, 'liderservicios', 'POST', `/tools/purchase-requests/${solicitud.body.id}/recibir`)
+    expect((await api(request, 'liderservicios', 'POST', `/tools/purchase-requests/${solicitud.body.id}/recibir`)).status, 'recibir exige la referencia de la compra (Fase 30)').toBe(422)
+    const recibida = await api(request, 'liderservicios', 'POST', `/tools/purchase-requests/${solicitud.body.id}/recibir`, { referencia: `FLUJO-${STAMP}` })
     expect(recibida.status, JSON.stringify(recibida.body).slice(0, 200)).toBe(200)
     const unidades = recibida.body.tools as { id: number; codigo_unico: string; estado: string; nombre: string; responsable_incidente: string | null }[]
     expect(unidades, 'recibir crea una unidad por cada pieza solicitada').toHaveLength(2)
     expect(new Set(unidades.map(u => u.codigo_unico)).size, 'cada unidad tiene su propio código').toBe(2)
     expect(unidades.every(u => u.estado === 'good')).toBe(true)
-    expect((await api(request, 'liderservicios', 'POST', `/tools/purchase-requests/${solicitud.body.id}/recibir`)).status, 'no se recibe dos veces').toBe(409)
+    expect((await api(request, 'liderservicios', 'POST', `/tools/purchase-requests/${solicitud.body.id}/recibir`, { referencia: `FLUJO-${STAMP}` })).status, 'no se recibe dos veces').toBe(409)
 
     // Asignación a un técnico interno.
     const tecnicos = (await api(request, 'liderservicios', 'GET', '/internal-technicians')).body.data as { id: number; email: string; nombre: string }[]
@@ -118,7 +120,7 @@ test.describe('Flujo de Servicios: técnicos, herramientas e insumos', () => {
 
   test('3. insumos: alta de un producto del catálogo, mínimo y solicitud de compra', async ({ request }) => {
     const productos = data((await llamar(request, tokens, 'vendedor', 'GET', '/ventas-diseno/catalog-products?per_page=50')).body) as { id: number; reference: string }[]
-    for (const rol of ['vendedor', 'tecnico', 'gerencia'] as const) {
+    for (const rol of ['vendedor', 'tecnico'] as const) { // Fase 30: Gerencia sí administra insumos
       expect((await api(request, rol, 'POST', '/insumos', { catalog_product_id: productos[0].id, minimo: 1, cantidad_inicial: 1 })).status, `${rol} no agrega insumos`).toBe(403)
     }
     expect((await api(request, 'liderservicios', 'POST', '/insumos', {})).status).toBe(422)
@@ -157,7 +159,7 @@ test.describe('Flujo de Servicios: técnicos, herramientas e insumos', () => {
     expect((await api(request, 'vendedor', 'GET', '/insumos')).status).toBe(200)
 
     // Solicitar compra de más unidades.
-    for (const rol of ['vendedor', 'tecnico', 'gerencia'] as const) {
+    for (const rol of ['vendedor', 'tecnico'] as const) { // Fase 30: Gerencia sí administra insumos
       expect((await api(request, rol, 'POST', `/insumos/${insumo.id}/solicitar`, { cantidad: 2 })).status, `${rol} no solicita`).toBe(403)
     }
     expect((await api(request, 'liderservicios', 'POST', `/insumos/${insumo.id}/solicitar`, { cantidad: 0 })).status).toBe(422)
