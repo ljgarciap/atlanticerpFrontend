@@ -106,15 +106,18 @@ test.describe('Flujo de Servicios: hoja de reclamo y reportes', () => {
   })
 
   test('5. reportes: quién los ve, periodos y coherencia con los tickets', async () => {
-    const lecturas = ['panorama-mes', 'instalaciones-cotizadas-vs-realizadas', 'distribucion-tipo', 'distribucion-tecnico', 'completados-anio', 'biblioteca']
+    const lecturas = ['panorama-mes', 'instalaciones-cotizadas-vs-realizadas', 'distribucion-tipo', 'completados-anio', 'biblioteca']
     for (const r of lecturas) {
       for (const rol of ['liderservicios', 'gerencia', 'vendedor', 'tecnico']) expect((await api(rol, 'GET', `/servicios/reportes/${r}`)).status, `${rol} ve ${r}`).toBe(200)
       expect((await api('contabilidad', 'GET', `/servicios/reportes/${r}`)).status, `contabilidad no ve ${r}`).toBe(403)
     }
-    // La comisión del técnico es más angosta: el propio técnico y Gerencia; ni el Líder ni el vendedor.
+    // Fase 30: la carga por técnico es solo del Líder y de Gerencia.
+    for (const rol of ['liderservicios', 'gerencia']) expect((await api(rol, 'GET', '/servicios/reportes/distribucion-tecnico')).status, `${rol} ve la carga`).toBe(200)
+    for (const rol of ['vendedor', 'tecnico', 'contabilidad']) expect((await api(rol, 'GET', '/servicios/reportes/distribucion-tecnico')).status, `${rol} no ve la carga`).toBe(403)
+    // La comisión del técnico es más angosta: el propio técnico, Gerencia y (Fase 30) el Líder; el vendedor no.
     expect((await api('tecnico', 'GET', '/servicios/reportes/comision-tecnico')).status).toBe(200)
     expect((await api('gerencia', 'GET', '/servicios/reportes/comision-tecnico')).status).toBe(200)
-    expect((await api('liderservicios', 'GET', '/servicios/reportes/comision-tecnico')).status).toBe(403)
+    expect((await api('liderservicios', 'GET', '/servicios/reportes/comision-tecnico')).status).toBe(200)
     expect((await api('vendedor', 'GET', '/servicios/reportes/comision-tecnico')).status).toBe(403)
 
     expect((await api('liderservicios', 'GET', '/servicios/reportes/panorama-mes?month=13&year=2026')).status).toBe(422)

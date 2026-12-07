@@ -73,7 +73,27 @@ test.describe('Flujo de Servicios', () => {
   test('3. avance de estados de la instalación; el técnico no cambia estados', async ({ request }) => {
     const id = ctx.instalacion
     expect((await api(request, 'tecnico', 'PATCH', `/servicios/tickets/${id}/estado`, { estado: 'on_site' })).status, 'solo el líder cambia el estado').toBe(403)
-    for (const estado of ['on_site', 'resolved', 'closed']) {
+    expect((await api(request, 'liderservicios', 'PATCH', `/servicios/tickets/${id}/estado`, { estado: 'on_site' })).status).toBe(200)
+
+    // Fase 30: una instalación exige informe completado y al menos una evidencia para resolverse.
+    const resolver = () => api(request, 'liderservicios', 'PATCH', `/servicios/tickets/${id}/estado`, { estado: 'resolved' })
+    const sinInforme = await resolver()
+    expect(sinInforme.status, 'sin informe').toBe(422)
+    expect(sinInforme.body.message).toMatch(/informe de inspección/)
+    const informe = { conclusion: 'Instalación terminada.', requiere_seguimiento: false, findings: [], firma_tecnico_nombre: 'Tecnico Test', firma_cliente_nombre: 'Cliente Flujo' }
+    const guardado = await api(request, 'liderservicios', 'PUT', `/servicios/tickets/${id}/inspection-report`, informe)
+    expect(guardado.status, JSON.stringify(guardado.body).slice(0, 200)).toBe(200)
+    const sinEvidencia = await resolver()
+    expect(sinEvidencia.status, 'sin evidencia').toBe(422)
+    expect(sinEvidencia.body.message).toMatch(/evidencia/)
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+    const foto = await request.post(`${API}/servicios/tickets/${id}/inspection-report/photos`, {
+      headers: { Authorization: `Bearer ${tokens.liderservicios}`, Accept: 'application/json' },
+      multipart: { categoria: 'despues', file: { name: 'evidencia.png', mimeType: 'image/png', buffer: png } },
+    })
+    expect(foto.status(), await foto.text()).toBe(201)
+
+    for (const estado of ['resolved', 'closed']) {
       const r = await api(request, 'liderservicios', 'PATCH', `/servicios/tickets/${id}/estado`, { estado })
       expect(r.status, `a ${estado}`).toBe(200)
       expect(r.body.estado).toBe(estado)

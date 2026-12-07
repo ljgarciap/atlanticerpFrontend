@@ -186,8 +186,8 @@ test.describe('Flujo de Ventas & Diseño', () => {
     const otra = await api('vendedor', 'POST', `${VD}/pipeline/${ctx.card}/associates`, { architect_id: ctx.arq })
     expect(otra.status).toBe(201)
     expect(data(otra.body), 'asociar dos veces no duplica').toHaveLength(1)
-    // El detalle del arquitecto lista solo los proyectos donde es el «arquitecto de comisión» de una cotización, no donde es un asociado.
-    expect((await api('vendedor', 'GET', `${VD}/architects/${ctx.arq}`)).body.projects, 'un asociado no aparece en los proyectos del arquitecto').toEqual([])
+    // Fase 31a: el detalle del arquitecto cuenta también los proyectos donde figura como asociado, con su rol por fila.
+    expect((await api('vendedor', 'GET', `${VD}/architects/${ctx.arq}`)).body.projects, 'el proyecto como asociado aparece').toEqual([expect.objectContaining({ id: ctx.card, role: 'asociado' })])
     expect((await api('vendedor', 'DELETE', `${VD}/pipeline/${ctx.card}/associates/${ctx.arq}`)).status).toBe(200)
 
     // Salir de Lead exige al menos un contacto en la tarjeta (distinto de los contactos del subcliente).
